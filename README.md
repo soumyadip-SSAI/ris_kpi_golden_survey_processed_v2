@@ -16,6 +16,8 @@
 >   `Processed_surveys/archive/` (2026-12-21), so `ris_kpi_golden_survey_processed` must not write there any more.
 > - `db_push/push_to_db.py` is unchanged: it still pushes to the prod `ris_view_kpi` / `ris_trends_kpi`.
 > - Install in its own venv (the package is also called `ris_kpi`, CLI `ris-kpi`).
+> - `ris-kpi run` builds each survey in ONE pass with the DB statuses (no scenario 1a: the all-Open insert that 1b
+>   overwrote). Same output files, about half the RIS view time. A folder that already holds surveys still runs 1a + 1b.
 
 > **Statuses from the DB:** Open / Closed per defect from `udm_defect_reference` + `dlm_defect_case` (pass 1a insert
 > with Open, then pass 1b update with the DB case status), as before.

@@ -16,9 +16,13 @@ compared with the surveys in <RisView.KPI_OUTPUT_ROOT>/ris_view_data.csv:
          2. intermediate_10m_data                 -> statuses updated
          3. ris_view_data                         -> counts / affected lengths updated (other columns unchanged)
 
+  Scenario 1 with nothing saved yet (no ris_view_data; always the case in `ris-kpi run`, which gives every survey
+  an empty folder): a single UPDATE pass with the DB statuses, each step saving its table whole. 1a would only
+  write rows with every status 'Open' that 1b then overwrites, so the result is the same and 1a is skipped.
+
 Scenario 2 is also the run after a defect status change (cases closed / assigned in the DB): `ris-kpi ris-view`.
 Outputs: <root>/<table>.csv (common/storage.py). `ris-kpi run` starts every survey in an empty folder, so it is
-scenario 1 (insert, then update with the DB statuses) every time (common/surveys.py).
+scenario 1 with nothing saved: one pass with the DB statuses every time (common/surveys.py).
 A failing step raises; the steps after it are not run.
 """
 import logging
@@ -89,7 +93,12 @@ def run_ris_view(steps=None, run_time=None):
         silver, saved = silver_surveys(), saved_surveys()
         new = silver - saved
         log.info("Surveys: %s in silver, %s in ris_view_data, %s new", len(silver), len(saved), len(new))
-        if new:
+        if new and not saved:
+            log.info("Scenario 1 — new surveys, nothing saved yet: one pass with the DB statuses (no 1a)\n  %s",
+                     "\n  ".join(sorted(new)))
+            run_steps(UPDATE, None, run_time, "Scenario 1 (new surveys, DB statuses)")
+            scenario = 1
+        elif new:
             log.info("Scenario 1 — new surveys:\n  %s", "\n  ".join(sorted(new)))
             run_steps(INSERT, new, run_time, "Scenario 1a (insert new surveys)")
             run_steps(UPDATE, None, run_time, "Scenario 1b (update all surveys)")

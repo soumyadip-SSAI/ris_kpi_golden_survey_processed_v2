@@ -115,6 +115,13 @@ def test_scenario_1_inserts_new_surveys_then_updates_all(scenario):
     assert calls == [(s, inc.INSERT, {"b"}) for s in pipeline.STEPS] + [(s, inc.UPDATE, None) for s in pipeline.STEPS]
 
 
+def test_scenario_1_with_nothing_saved_is_one_update_pass(scenario):
+    # `ris-kpi run`: every survey in an empty folder -> no 1a (all-Open insert), one pass with the DB statuses
+    number, calls = scenario({"a", "b"}, set())
+    assert number == 1
+    assert calls == [(s, inc.UPDATE, None) for s in pipeline.STEPS]
+
+
 def test_scenario_2_updates_all(scenario):
     number, calls = scenario({"a"}, {"a", "old"})
     assert number == 2

@@ -23,6 +23,8 @@ def every_silver_folder(monkeypatch):
     # off (test_wo_crack_pothole.py)
     monkeypatch.setattr(config, "CONSIDER_CRACKING", True)
     monkeypatch.setattr(config, "CONSIDER_POTHOLE", True)
+    # and the main repo's pothole count (breach_flag); test_wo_crack_pothole.py checks is_defect
+    monkeypatch.setattr(config, "POTHOLE_COUNT_COLUMN", "breach_flag")
 
 
 class FakeS3:

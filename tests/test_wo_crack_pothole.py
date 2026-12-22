@@ -67,3 +67,50 @@ def test_view_without_cracking_and_pothole():
     for status, label in (("Open", "open"), ("Closed", "close")):
         exp = round(flagged.loc[flagged["total_status"] == status, "length_m"].sum(), 3)
         assert total.loc[label, "affected_length_ca_m"] == exp
+
+
+# --- Pothole count: is_defect == 1 (POTHOLE_COUNT_COLUMN), not breach_flag; length stays 0 ---
+
+def potholes(**extra):
+    return rows(id=["p1", "p2", "p3", "p4", "p4"], breach_flag=["1", "1", "1", "0", "0"],
+                final_status=["Open", "Open", "Closed", "Open", "Open"],
+                pavement_type=["Asphalt", "Asphalt", "Cement Concrete", "Asphalt", "Asphalt"], **extra)
+
+
+def pothole_rows(view):
+    p = view[view.defect_type == "Pothole"]
+    return {(r.pavement_type, r.status): (r.total_defects_ca, r.affected_length_ca_m) for r in p.itertuples()}
+
+
+def test_pothole_counts_is_defect_not_breach_flag(monkeypatch):
+    monkeypatch.setattr(config, "POTHOLE_COUNT_COLUMN", "is_defect")
+    tables = {**count_tables(), "Pothole": potholes(is_defect=["1", "0", "1", "1", "1"])}
+    view = build_view(tables, M10.drop(columns=[c for c in M10.columns if c.startswith("cracking_")]), UPC)
+    # p1 (is_defect 1) + p4 (breach 0 but is_defect 1, twice -> distinct once) open Asphalt; p2 is_defect 0 not counted
+    assert pothole_rows(view) == {("Asphalt", "open"): (2, 0), ("Asphalt", "close"): (0, 0),
+                                  ("Cement Concrete", "open"): (0, 0), ("Cement Concrete", "close"): (1, 0)}
+    total = view[view.defect_type == "Total"].set_index("status")
+    assert total.loc["open", "total_defects_ca"] == 2 + 1 + 1 and total.loc["close", "total_defects_ca"] == 1 + 1
+    # other defect types still count breach_flag: Rutting (breach 0) = 0
+    assert view.loc[view.defect_type == "Rutting", "total_defects_ca"].sum() == 0
+
+
+@pytest.mark.parametrize("value", ["1", "1.0", "True", "true", 1, 1.0, True])
+def test_is_defect_values_counted(monkeypatch, value):
+    monkeypatch.setattr(config, "POTHOLE_COUNT_COLUMN", "is_defect")
+    tables = {"Pothole": rows(id=["p1"], is_defect=[value], final_status=["Open"], pavement_type=["Asphalt"])}
+    view = build_view(tables, M10.drop(columns=[c for c in M10.columns if c.startswith("cracking_")]), UPC)
+    assert pothole_rows(view)[("Asphalt", "open")] == (1, 0)
+
+
+def test_pothole_without_is_defect_column_stops(monkeypatch):
+    monkeypatch.setattr(config, "POTHOLE_COUNT_COLUMN", "is_defect")
+    with pytest.raises(ValueError, match="is_defect"):
+        build_view({**count_tables(), "Pothole": potholes()}, M10, UPC)
+
+
+def test_pothole_count_column_setting(monkeypatch):
+    monkeypatch.setattr(config, "POTHOLE_COUNT_COLUMN", "is_defect")
+    assert config.count_column("Pothole") == "is_defect"
+    assert {config.count_column(d) for d in ("Roughness", "Rutting", "Cracking", "Ravelling")} == {"breach_flag"}
+    assert "POTHOLE_COUNT_COLUMN=is_defect\n" in (config.ROOT_DIR / ".env").read_text(encoding="utf-8")

@@ -174,6 +174,15 @@ CONSIDER_CRACKING = env_bool("CONSIDER_CRACKING", False)
 CONSIDER_POTHOLE = env_bool("CONSIDER_POTHOLE", True)
 # defect_type -> its silver tables
 SWITCHED_TABLES = {"Cracking": [CRACKING_TABLES["ca"], CRACKING_TABLES["child_10m"]], "Pothole": [POTHOLE_TABLE]}
+# ris_view_data total_defects_ca = distinct silver id where <column> == 1. Every defect type counts breach_flag, except
+# Pothole, which counts POTHOLE_COUNT_COLUMN (default is_defect; set to breach_flag for the old pothole count). A
+# master_pothole file without that column stops the run (no silent fallback to breach_flag).
+POTHOLE_COUNT_COLUMN = (os.getenv("POTHOLE_COUNT_COLUMN") or "is_defect").strip()
+
+
+def count_column(defect_type):
+    """The silver flag column whose == 1 rows are counted in total_defects_ca for this defect type."""
+    return POTHOLE_COUNT_COLUMN if defect_type == "Pothole" else "breach_flag"
 
 
 def left_out_defects():

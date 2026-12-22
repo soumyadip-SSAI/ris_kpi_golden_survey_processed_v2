@@ -1,6 +1,7 @@
 """ris_view_data: per survey, one row per defect type (+ 'Total') / pavement group / status (open / close).
 
-total_defects_ca (count of breach_flag == 1 rows, distinct id, per status = final_status of the row):
+total_defects_ca (count of breach_flag == 1 rows, distinct id, per status = final_status of the row; Pothole counts
+is_defect == 1 instead: config.POTHOLE_COUNT_COLUMN):
     Roughness  master_roughness_parent        Rutting    master_rutting_parent
     Cracking   master_cracking_as_per_ca      Pothole    master_pothole        Ravelling  master_ravelling
     Total      sum over the defect types (same status)
@@ -27,6 +28,7 @@ import logging
 
 import pandas as pd
 
+from ris_kpi import config
 from ris_kpi.ris_view.loaders import SURVEY, num
 
 log = logging.getLogger(__name__)
@@ -59,17 +61,30 @@ def pavement_group(defect_type, pavement):
     return pd.Series(ASPHALT, index=pavement.index, dtype="object").where(~concrete, CONCRETE)
 
 
+def flag_is_one(series):
+    """1 / 1.0 / '1' / True / 'true' -> True; anything else (0, empty, NaN, text) -> False."""
+    text = series.astype("string").str.strip().str.lower()
+    return ((num(series) == 1) | text.isin(["true", "t", "yes", "y"]).fillna(False)).fillna(False).astype(bool)
+
+
 def defect_counts(count_tables):
-    """{defect_type: silver table with status} -> grains (every row, breached or not) and breached counts."""
+    """{defect_type: silver table with status} -> grains (every row, counted or not) and counts of the rows whose
+    count column (config.count_column: breach_flag, Pothole POTHOLE_COUNT_COLUMN) is 1."""
     grains, counts = [], []
     for defect, df in count_tables.items():
+        column = config.count_column(defect)
+        if column not in df.columns:
+            if not df.empty:
+                raise ValueError(f"{defect}: silver has no column '{column}' to count total_defects_ca "
+                                 f"(columns: {', '.join(map(str, df.columns))})")
+            df = df.assign(**{column: pd.Series(dtype="string")})
         rows = df[SURVEY].assign(defect_type=defect, **{PAVEMENT: pavement_group(defect, df[PAVEMENT])},
                                  status=df["final_status"].fillna("Open"), _id=df["id"])
         grains.append(rows[GRAIN].drop_duplicates())
-        breached = rows[(num(df["breach_flag"]) == 1).to_numpy()]
+        breached = rows[flag_is_one(df[column]).to_numpy()]
         counts.append(breached.groupby(GRAIN + ["status"], dropna=False)["_id"].nunique()
                       .rename("total_defects_ca").reset_index())
-        log.info("%-10s breached rows: %s | %s", defect, f"{len(breached):,}",
+        log.info("%-10s %s == 1 rows: %s of %s | %s", defect, column, f"{len(breached):,}", f"{len(df):,}",
                  ", ".join(f"{k}={v:,}" for k, v in breached["status"].value_counts().items()))
     return pd.concat(grains, ignore_index=True), pd.concat(counts, ignore_index=True)
 

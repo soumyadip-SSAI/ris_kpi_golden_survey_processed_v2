@@ -9,6 +9,9 @@
 >   `affected_length_ca_m` / `_km` leave cracking out.
 > - `CONSIDER_POTHOLE=False` (not used here; pothole is kept): `master_pothole` is not read, no Pothole rows, Total count leaves it out (pothole has no
 >   length).
+> - Pothole count: `total_defects_ca` = distinct `master_pothole` ids with **`is_defect = 1`** (`POTHOLE_COUNT_COLUMN`;
+>   every other defect type still counts `breach_flag = 1`). A `master_pothole` without the column stops the run.
+>   Pothole `affected_length_ca_m` / `_km` stay 0.
 > - `True` = the same output as `ris_kpi_golden_survey_processed` (checked: identical files). `ris_trends_data` does
 >   not use cracking / pothole and is the same either way.
 > - Output: the same gold folder as before, `s3://dhms-new-stgae/DHMS/NSV/Gold/Processed_surveys/Zone=.../` (logs in
@@ -304,7 +307,7 @@ One row per survey, defect type (plus `Total`), pavement group and status (`open
 | Roughness | `master_roughness_parent` | `roughness_final_flag = 1`, by `roughness_status` |
 | Rutting | `master_rutting_parent` | `rutting_final_flag = 1`, by `rutting_status` |
 | Cracking | `master_cracking_as_per_ca` | `cracking_final_flag = 1`, by `cracking_status` |
-| Pothole | `master_pothole` | 0 |
+| Pothole | `master_pothole`, counting `is_defect = 1` instead (`POTHOLE_COUNT_COLUMN`) | 0 |
 | Ravelling | `master_ravelling` | 0 |
 | Total | sum of the above (same status) | `final_flag = 1`, by `total_status` |
 

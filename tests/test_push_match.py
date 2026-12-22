@@ -140,6 +140,30 @@ def test_corrected_lane_length_updates_instead_of_inserting(conn):
     assert push.table_settings() is push.TABLES and "upc_lane_length_km" in push.TABLES["ris_view"]["match"]
 
 
+def test_corrected_upc_lengths_update_instead_of_inserting(conn):
+    push = push_module()
+    rows = csv_rows().iloc[:3].assign(upc_length_km="11.25", upc_lane_length_km="50")  # length_km and lane changed
+    with conn.cursor() as cur:
+        plan = push.plan_table(cur, "ris_view", push.table_settings(update_lane_length=True)["ris_view"], "public",
+                               "test", rows)
+        assert len(plan["inserts"]) == 3                                # lane-length option alone: duplicates
+        cfg = push.table_settings(update_upc_length=True)["ris_view"]
+        assert not set(push.UPC_LENGTHS) & set(cfg["match"]) and set(push.UPC_LENGTHS) <= set(cfg["update"])
+        plan = push.plan_table(cur, "ris_view", cfg, "public", "test", rows)
+        assert plan["ok"] and len(plan["inserts"]) == 0 and len(plan["updates"]) == 3
+        assert set(plan["changes"]["column"]) >= set(push.UPC_LENGTHS)
+        conn.rollback()
+        assert push.write_table(cur, plan) == (3, 0)
+        conn.commit()
+        cur.execute("SELECT count(*), min(upc_length_km), max(upc_lane_length_km) FROM ris_view_kpi")
+        assert cur.fetchone() == (3, 11.25, 50)
+        again = push.plan_table(cur, "ris_view", push.TABLES["ris_view"], "public", "test", rows)
+        assert len(again["inserts"]) == 0 and again["same"] == 3       # a normal push now matches
+        same = push.plan_table(cur, "ris_view", cfg, "public", "test", rows)
+        assert len(same["updates"]) == 0 and same["same"] == 3         # the option on unchanged rows: no change
+    assert push.table_settings() is push.TABLES and set(push.UPC_LENGTHS) <= set(push.TABLES["ris_view"]["match"])
+
+
 def test_trends_lists():
     push = push_module()
     trends = push.TABLES["ris_trends"]

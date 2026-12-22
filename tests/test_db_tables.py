@@ -1,6 +1,9 @@
 """DB tables read from S3 (in-memory fake S3, no AWS access needed) or from a local folder."""
+import logging
+
 import pytest
 
+from ris_kpi.common import db_tables
 from ris_kpi.common.db_tables import load_db_tables
 
 CASES = "id,defect_reference_id,current_status,defect_type,record_level\n1,r1,CLOSED,Pothole,child\n2,r2,,Pothole,child\n"
@@ -54,3 +57,30 @@ def test_flat_file_wins_over_snapshots(tmp_path):
     (folder / "udm_defect_reference.csv").write_text("id,defect_collection,defect_id\nsnap,c,7\n")
     (tmp_path / "udm_defect_reference.csv").write_text(REFS)
     assert load_db_tables(tmp_path, ["udm_defect_reference"])["udm_defect_reference"]["id"].tolist() == ["r1"]
+
+
+def test_read_once_per_file_version(fake_s3, monkeypatch, caplog):
+    """The surveys of one run share one read of each DB table; a re-exported file is read again."""
+    caplog.set_level(logging.INFO, logger=db_tables.__name__)
+    reads = []
+    real = db_tables.read_db_table
+    monkeypatch.setattr(db_tables, "read_db_table", lambda loc: reads.append(str(loc)) or real(loc))
+    fake_s3.put(f"{STATUS_DIR}/dlm_defect_case.csv", CASES)
+    fake_s3.put(f"{STATUS_DIR}/udm_defect_reference.csv", REFS)
+    first = load_db_tables(STATUS_DIR, TABLES)
+    second = load_db_tables(STATUS_DIR, TABLES)
+    assert len(reads) == 2 and "in memory" in caplog.text
+    second["dlm_defect_case"].loc[0, "current_status"] = "OPEN"           # a caller changing its copy
+    assert first["dlm_defect_case"].loc[0, "current_status"] == "CLOSED"
+    assert load_db_tables(STATUS_DIR, TABLES)["dlm_defect_case"].loc[0, "current_status"] == "CLOSED"
+    fake_s3.put(f"{STATUS_DIR}/dlm_defect_case.csv", CASES + "3,r3,OPEN,Pothole,child\n")   # new export
+    assert len(load_db_tables(STATUS_DIR, TABLES)["dlm_defect_case"]) == 3
+    assert len(reads) == 3 and len(db_tables._cache) == 2                 # only the new version of that file kept
+
+
+def test_local_file_rewritten_is_read_again(tmp_path):
+    f = tmp_path / "udm_defect_reference.csv"
+    f.write_text(REFS)
+    assert load_db_tables(tmp_path, ["udm_defect_reference"])["udm_defect_reference"]["id"].tolist() == ["r1"]
+    f.write_text(REFS + "r2,c,8\n")
+    assert load_db_tables(tmp_path, ["udm_defect_reference"])["udm_defect_reference"]["id"].tolist() == ["r1", "r2"]

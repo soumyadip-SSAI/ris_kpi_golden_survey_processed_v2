@@ -51,6 +51,8 @@ Usage (from the repo root, with the project venv active):
     python db_push/push_to_db.py --update-lane-length  # ris_view: match without upc_lane_length_km and UPDATE it
                                                        # (surveys re-run after a master lane_length_km correction;
                                                        # list only those surveys)
+    python db_push/push_to_db.py --update-upc-length   # the same for BOTH upc_length_km and upc_lane_length_km
+                                                       # (master length_km and/or lane_length_km corrected)
 
 Run log: everything printed (and an error's traceback) also goes to push[_dry-run]_<YYYY-MM-DD_HHMMSS>.log in the log
 folder of every survey of the list, logs/N_01001_03002_RJ_P1_C1_A/ in the repository root (LOG_DIR in .env), copied to
@@ -111,6 +113,7 @@ TABLES = {
     },
 }
 LANE_LENGTH = "upc_lane_length_km"         # --update-lane-length: updated instead of matched (ris_view)
+UPC_LENGTHS = ["upc_length_km", LANE_LENGTH]  # --update-upc-length: both updated instead of matched (ris_view)
 TOUCHED = "updated_at"                     # set to now() on every updated row
 KEY = "id"                                 # only shown in the report (the DB row's id); never pushed
 PAGE_SIZE = 1000                           # rows per SQL statement
@@ -124,17 +127,19 @@ INT_TYPES = {"smallint", "integer", "bigint"}
 log = logging.getLogger("push_to_db")
 
 
-def table_settings(update_lane_length=False):
+def table_settings(update_lane_length=False, update_upc_length=False):
     """TABLES; update_lane_length: ris_view rows are matched WITHOUT upc_lane_length_km, which becomes an update
     column. For surveys already in the DB whose master_upc_project lane_length_km was corrected afterwards: their rows
     are updated to the new lane length instead of inserted again (matching on the old value would find no row).
-    Applies to every survey of the list, so list only those surveys. ris_trends does not use the master lane length."""
-    if not update_lane_length:
+    update_upc_length: the same for both upc_length_km and upc_lane_length_km (master length_km corrected too).
+    Applies to every survey of the list. ris_trends does not use the master lengths."""
+    freed = UPC_LENGTHS if update_upc_length else [LANE_LENGTH] if update_lane_length else []
+    if not freed:
         return TABLES
     tables = {name: dict(cfg) for name, cfg in TABLES.items()}
     view = tables["ris_view"]
-    view["match"] = [c for c in view["match"] if c != LANE_LENGTH]
-    view["update"] = view["update"] + [LANE_LENGTH]
+    view["match"] = [c for c in view["match"] if c not in freed]
+    view["update"] = view["update"] + [c for c in freed if c not in view["update"]]
     return tables
 
 
@@ -590,6 +595,9 @@ def parse_args():
     p.add_argument("--update-lane-length", action="store_true",
                    help="ris_view: match without upc_lane_length_km and update it (surveys whose master lane length "
                         "was corrected after their push; list only those surveys)")
+    p.add_argument("--update-upc-length", action="store_true",
+                   help="ris_view: match without upc_length_km and upc_lane_length_km and update both (surveys whose "
+                        "master length_km / lane_length_km changed after their push)")
     return p.parse_args()
 
 
@@ -598,7 +606,8 @@ def main(args=None):
     dry_run = DRY_RUN if args.dry_run is None else args.dry_run == "true"
     sources = {"ris_view": args.view_csv, "ris_trends": args.trends_csv}
     update_lane_length = getattr(args, "update_lane_length", False)
-    tables = table_settings(update_lane_length)
+    update_upc_length = getattr(args, "update_upc_length", False)
+    tables = table_settings(update_lane_length, update_upc_length)
     load_env()
     gold = gold_dir()
     surveys = survey_list(args)
@@ -607,7 +616,10 @@ def main(args=None):
     print(f"{'DRY RUN - nothing is written to the DB' if dry_run else 'LIVE RUN - the DB will be changed'}\n"
           f"DB: {settings['user']}@{settings['host']}:{settings['port']}/{settings['dbname']} schema {schema}\n"
           f"Surveys ({len(surveys)}) under {gold}:\n" + "\n".join(f"   {describe(s)}" for s in surveys))
-    if update_lane_length:
+    if update_upc_length:
+        print(f"--update-upc-length: ris_view rows matched without {' / '.join(UPC_LENGTHS)}, which are UPDATED on "
+              "the matched rows (every survey listed above)")
+    elif update_lane_length:
         print(f"--update-lane-length: ris_view rows matched without {LANE_LENGTH}, which is UPDATED on the matched "
               "rows (every survey listed above)")
 

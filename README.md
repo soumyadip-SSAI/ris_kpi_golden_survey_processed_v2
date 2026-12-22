@@ -17,6 +17,14 @@
 >   different date already in its silver stops the run. `FILL_EMPTY_DETECTED_ON=True` would also fill every other survey
 >   from its one silver date (default `False` here: listed surveys only). First use: `N/02002/16001/KA` P1 C2
 >   (roughness tables + rutting 10 m empty, the rest `2025-01-06`).
+> - Empty master length: a UPC listed in `upc_length_fill.csv` (`upc,upc_length_km,upc_lane_length_km`, blank = no
+>   fill) gets that `upc_length_km` / `upc_lane_length_km` when its `master_upc_project` value is empty; a master value
+>   always wins (logged). First use: `N/02017/04001/GJ` lane length 0 (empty in master, 2026-12-22).
+> - Push after a master length change: `db_push/push_to_db.py --update-upc-length` matches `ris_view_kpi` rows without
+>   `upc_length_km` / `upc_lane_length_km` and updates both (`--update-lane-length`: the lane length only).
+> - DB tables (`Latest/`: `dlm_defect_case`, `udm_defect_reference`, `master_upc_project`, id tables) are read once per
+>   `ris-kpi run` and kept in memory per file version (`common/db_tables.py`; log `... - in memory`), not again for
+>   every survey; a file re-exported during the run is read again.
 > - `True` = the same output as `ris_kpi_golden_survey_processed` (checked: identical files). `ris_trends_data` does
 >   not use cracking / pothole and is the same either way.
 > - Output: the same gold folder as before, `s3://dhms-new-stgae/DHMS/NSV/Gold/Processed_surveys/Zone=.../` (logs in

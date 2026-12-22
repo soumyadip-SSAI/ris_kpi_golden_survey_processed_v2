@@ -158,6 +158,9 @@ OPTIONAL_SILVER_TABLES = [RAVELLING_TABLE]
 #   SURVEY_DATE_TABLES (several dates -> the run stops). False = only the surveys listed in DETECTED_ON_FILL_FILE.
 FILL_EMPTY_DETECTED_ON = env_bool("FILL_EMPTY_DETECTED_ON", False)
 DETECTED_ON_FILL_FILE = ROOT_DIR / (os.getenv("DETECTED_ON_FILL_FILE") or "detected_on_fill.csv").strip()
+# UPC_LENGTH_FILL_FILE (upc_length_fill.csv: upc, upc_length_km, upc_lane_length_km): a length for a listed UPC whose
+#   master_upc_project value is EMPTY (a blank cell = no fill). A master value always wins (a different one is logged).
+UPC_LENGTH_FILL_FILE = ROOT_DIR / (os.getenv("UPC_LENGTH_FILL_FILE") or "upc_length_fill.csv").strip()
 SURVEY_DATE_TABLES = [*ROUGHNESS_TABLES.values(), *RUTTING_TABLES.values(), *CRACKING_TABLES.values(), POTHOLE_TABLE,
                       RAVELLING_TABLE]
 # Surveys allowed to have no master_pothole file (columns upc, phase, cycle, zone; every cell filled; relative to the

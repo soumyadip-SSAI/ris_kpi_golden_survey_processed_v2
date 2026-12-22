@@ -8,6 +8,10 @@ Nothing is kept locally.
 Used tables: dlm_defect_case / udm_defect_reference (defect statuses, RIS view step 1), master_upc_project (UPC
 filter, UPC lengths, upc_id), master_survey_system / master_defect_type / wfm_survey_schedule (DB id columns; survey_id from
 wfm_survey_schedule, 'Survey Final Approved' rows).
+
+Read once per process: a table is kept in memory under its location + version (S3 ETag / LastModified / size, local
+modified time / size), so the surveys of one `ris-kpi run` do not each read it again from S3; a re-exported file
+(new version) is read again. Every caller gets its own copy.
 """
 import logging
 from datetime import date
@@ -67,17 +71,41 @@ def read_db_table(location):
     return read_text_csv(location, empty_as_null=True)
 
 
+_cache = {}                     # (location, version) -> DataFrame as read (callers get copies)
+
+
+def clear_cache():
+    _cache.clear()
+
+
+def _version(location):
+    """What changes when the file is written again: S3 ETag + LastModified, local mtime + size. Also the S3 metadata."""
+    if s3.is_s3_uri(location):
+        meta = s3.head(location)
+        return (meta.get("ETag"), meta.get("LastModified"), meta.get("ContentLength")) if meta else None, meta
+    stat = Path(location).stat()
+    return (stat.st_mtime_ns, stat.st_size), None
+
+
 def load_db_tables(db_dir, tables):
-    """{table: DataFrame} for each table in `tables`, read from db_dir."""
+    """{table: DataFrame} for each table in `tables`, read from db_dir (once per file version, see _cache)."""
     out = {}
     for table in tables:
         location = find_db_table(db_dir, table)
-        df = read_db_table(location)
-        missing = [c for c in REQUIRED_COLUMNS.get(table, []) if c not in df.columns]
-        if missing:
-            raise ValueError(f"{table} ({location}) has no column(s) {', '.join(missing)}")
-        meta = s3.head(location) if s3.is_s3_uri(location) else None
+        version, meta = _version(location)
+        key = (str(location), version)
+        cached = key in _cache
+        if not cached:
+            df = read_db_table(location)
+            missing = [c for c in REQUIRED_COLUMNS.get(table, []) if c not in df.columns]
+            if missing:
+                raise ValueError(f"{table} ({location}) has no column(s) {', '.join(missing)}")
+            for old in [k for k in _cache if k[0] == str(location)]:       # an older version of the same file
+                del _cache[old]
+            _cache[key] = df
+        df = _cache[key]
         written = f" (last written {meta['LastModified']:%Y-%m-%d %H:%M %Z})" if meta else ""
-        log.info("Loaded %-22s %8s rows from %s%s", table, f"{len(df):,}", location, written)
-        out[table] = df
+        log.info("Loaded %-22s %8s rows from %s%s%s", table, f"{len(df):,}", location, written,
+                 " - in memory" if cached else "")
+        out[table] = df.copy()
     return out

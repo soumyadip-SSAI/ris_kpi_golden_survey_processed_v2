@@ -1,4 +1,5 @@
 """Shared fixtures. fake_s3: an in-memory S3 (no AWS access needed) used instead of boto3."""
+import hashlib
 from datetime import datetime, timezone
 
 import pytest
@@ -30,6 +31,11 @@ def every_silver_folder(monkeypatch):
     monkeypatch.setattr(config, "FILL_EMPTY_DETECTED_ON", False)
     monkeypatch.setattr(detected_on, "_dates", {})
     monkeypatch.setattr(config, "DETECTED_ON_FILL_FILE", config.ROOT_DIR / "no_detected_on_fill_in_tests.csv")
+    # nor on the repository's upc_length_fill.csv (test_upc_length_fill.py sets it)
+    monkeypatch.setattr(config, "UPC_LENGTH_FILL_FILE", config.ROOT_DIR / "no_upc_length_fill_in_tests.csv")
+    # and every test reads the DB tables afresh (common/db_tables.py keeps them in memory per file version)
+    from ris_kpi.common import db_tables
+    db_tables.clear_cache()
 
 
 class FakeS3:
@@ -52,7 +58,8 @@ class FakeS3:
 
     def head_object(self, Bucket, Key):
         data = self._data(Bucket, Key, "HeadObject")
-        return {"ContentLength": len(data), "LastModified": datetime(2026, 11, 17, 6, 30, tzinfo=timezone.utc)}
+        return {"ContentLength": len(data), "LastModified": datetime(2026, 11, 17, 6, 30, tzinfo=timezone.utc),
+                "ETag": '"' + hashlib.md5(data).hexdigest() + '"'}
 
     def download_file(self, bucket, key, path):
         data = self._data(bucket, key, "GetObject")

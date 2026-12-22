@@ -149,6 +149,17 @@ RAVELLING_TABLE = "master_ravelling"
 # Silver tables a run may lack completely: new-format surveys (deliverables D1-D4) have no ravelling, so with only
 # such surveys in the run there is no master_ravelling file at all. Read as an empty table (logged), not an error.
 OPTIONAL_SILVER_TABLES = [RAVELLING_TABLE]
+# Empty silver detected_on (common/detected_on.py, ported from the patch repo). One survey = upc + phase + cycle +
+# detected_on, so a table with an empty date splits the survey and breaks the joins (e.g. N/02002/16001/KA P1 C2:
+# roughness tables + rutting 10m empty, the others 2025-01-06).
+# DETECTED_ON_FILL_FILE (detected_on_fill.csv: zone, phase, cycle, upc, detected_on): a date per listed survey for its
+#   empty rows; used even with FILL_EMPTY_DETECTED_ON False; a different date already in its silver stops the run.
+# FILL_EMPTY_DETECTED_ON (default False here): True = every survey's empty rows get the survey's one date from
+#   SURVEY_DATE_TABLES (several dates -> the run stops). False = only the surveys listed in DETECTED_ON_FILL_FILE.
+FILL_EMPTY_DETECTED_ON = env_bool("FILL_EMPTY_DETECTED_ON", False)
+DETECTED_ON_FILL_FILE = ROOT_DIR / (os.getenv("DETECTED_ON_FILL_FILE") or "detected_on_fill.csv").strip()
+SURVEY_DATE_TABLES = [*ROUGHNESS_TABLES.values(), *RUTTING_TABLES.values(), *CRACKING_TABLES.values(), POTHOLE_TABLE,
+                      RAVELLING_TABLE]
 # Surveys allowed to have no master_pothole file (columns upc, phase, cycle, zone; every cell filled; relative to the
 # repository root or absolute; a missing / header-only file = none). For a listed survey without the file,
 # master_pothole is read as no rows and its ris_view_data Pothole rows get total_defects_ca / affected_length_ca_m /

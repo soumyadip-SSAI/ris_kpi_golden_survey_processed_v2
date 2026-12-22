@@ -25,6 +25,11 @@ def every_silver_folder(monkeypatch):
     monkeypatch.setattr(config, "CONSIDER_POTHOLE", True)
     # and the main repo's pothole count (breach_flag); test_wo_crack_pothole.py checks is_defect
     monkeypatch.setattr(config, "POTHOLE_COUNT_COLUMN", "breach_flag")
+    # nor on the repository's detected_on_fill.csv / FILL_EMPTY_DETECTED_ON (test_detected_on.py sets them)
+    from ris_kpi.common import detected_on
+    monkeypatch.setattr(config, "FILL_EMPTY_DETECTED_ON", False)
+    monkeypatch.setattr(detected_on, "_dates", {})
+    monkeypatch.setattr(config, "DETECTED_ON_FILL_FILE", config.ROOT_DIR / "no_detected_on_fill_in_tests.csv")
 
 
 class FakeS3:

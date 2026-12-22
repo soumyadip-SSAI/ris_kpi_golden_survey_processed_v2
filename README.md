@@ -12,6 +12,11 @@
 > - Pothole count: `total_defects_ca` = distinct `master_pothole` ids with **`is_defect = 1`** (`POTHOLE_COUNT_COLUMN`;
 >   every other defect type still counts `breach_flag = 1`). A `master_pothole` without the column stops the run.
 >   Pothole `affected_length_ca_m` / `_km` stay 0.
+> - Empty silver `detected_on` (ported from `ris_kpi_golden_survey_processed_patch_fix`, `common/detected_on.py`): a
+>   survey listed in `detected_on_fill.csv` (`zone,phase,cycle,upc,detected_on`) gets that date on its empty rows; a
+>   different date already in its silver stops the run. `FILL_EMPTY_DETECTED_ON=True` would also fill every other survey
+>   from its one silver date (default `False` here: listed surveys only). First use: `N/02002/16001/KA` P1 C2
+>   (roughness tables + rutting 10 m empty, the rest `2025-01-06`).
 > - `True` = the same output as `ris_kpi_golden_survey_processed` (checked: identical files). `ris_trends_data` does
 >   not use cracking / pothole and is the same either way.
 > - Output: the same gold folder as before, `s3://dhms-new-stgae/DHMS/NSV/Gold/Processed_surveys/Zone=.../` (logs in

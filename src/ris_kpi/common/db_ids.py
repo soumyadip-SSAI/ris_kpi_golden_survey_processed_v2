@@ -10,6 +10,7 @@ import logging
 
 import pandas as pd
 
+from ris_kpi.common import upc_alias
 from ris_kpi.common.keys import upc_slash
 
 log = logging.getLogger(__name__)
@@ -123,8 +124,9 @@ def _apply_overrides(lookup):
 
 
 def survey_id_lookup(wfm_survey_schedule):
-    """_upc / _phase / _cycle -> survey_id; SURVEY_ID_OVERRIDE (env) first, then wfm_survey_schedule below."""
-    return _apply_overrides(_schedule_lookup(wfm_survey_schedule))
+    """_upc / _phase / _cycle -> survey_id; SURVEY_ID_OVERRIDE (env) first, then wfm_survey_schedule below (an aliased
+    survey takes the id of its WFM upc, common/upc_alias.py)."""
+    return _apply_overrides(upc_alias.apply_to_survey_lookup(_schedule_lookup(wfm_survey_schedule)))
 
 
 _SURVEY_LABELS = {"_upc": "upc", "_phase": "survey_phase", "_cycle": "survey_cycle", "survey_id": "id"}

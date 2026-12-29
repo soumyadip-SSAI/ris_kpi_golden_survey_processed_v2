@@ -17,6 +17,8 @@ import logging
 
 import pandas as pd
 
+from ris_kpi.common import upc_alias
+
 log = logging.getLogger(__name__)
 
 STATUS_COLUMNS = ["defect_reference_id", "current_status", "final_status"]
@@ -40,7 +42,8 @@ def match_key(series):
 
 
 def _upc(series):
-    return series.astype("string").str.strip().str.replace("_", "/", regex=False).str.upper()
+    """Normalised upc; the other names of an aliased survey (common/upc_alias.py) become its upc."""
+    return upc_alias.map_names(series.astype("string").str.strip().str.replace("_", "/", regex=False).str.upper())
 
 
 def reference_map(udm_defect_reference, defect_collection):

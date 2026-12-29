@@ -20,7 +20,7 @@ from pathlib import Path, PurePosixPath
 import pandas as pd
 
 from ris_kpi import config
-from ris_kpi.common import detected_on, s3
+from ris_kpi.common import detected_on, s3, upc_alias
 from ris_kpi.common.io import local_file
 from ris_kpi.common.keys import filter_upcs, to_str_id, upc_slash
 
@@ -149,6 +149,13 @@ def scope_folders(scope):
     return folders
 
 
+def silver_scope_folders(scope):
+    """scope_folders, with the UPC folder of an aliased survey replaced by its silver folder (common/upc_alias.py)."""
+    folders = scope_folders(scope)
+    alias = upc_alias.silver_folder(make_scope(scope))
+    return [alias if alias and f.startswith("UPC=") else f for f in folders]
+
+
 def _scope_prefix(folders):
     """Leading folders that fix the path (Zone=B/Phase=1/... until the first level left open)."""
     prefix = []
@@ -181,7 +188,7 @@ def find_silver_files(root, name, scope=None, missing=None):
     wanted = {f"{name}{suffix}" for suffix in SUFFIXES}
     found, listed = set(), {}
     for one in (run_scopes() if scope is None else as_scopes(scope)):
-        folders = scope_folders(one)
+        folders = silver_scope_folders(one)
         prefix = "/".join(_scope_prefix(folders))
         hits = [loc for loc in _list(root, prefix, name, listed)
                 if _parts(loc)[-1] in wanted and set(folders) <= set(_parts(loc))]
@@ -268,7 +275,8 @@ def load_silver(root, name, columns=None, keep_upcs=(), scope=None):
         log.warning("No %s under %s for %s (that survey has no rows of this table)", name, root, describe(one))
     frames = []
     for location in files:
-        df = detected_on.fill_empty(_read(location, columns), location, name)
+        df = upc_alias.set_silver_upc(_read(location, columns), location, name)
+        df = detected_on.fill_empty(df, location, name)
         log.info("Loaded %-30s rows: %9s  (%s)", name, f"{len(df):,}", str(location)[len(str(root)):].lstrip("/\\"))
         frames.append((location, df))
     all_cols = set().union(*(df.columns for _, df in frames))

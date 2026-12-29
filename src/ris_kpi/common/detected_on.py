@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 import pandas as pd
 
 from ris_kpi import config
-from ris_kpi.common import s3
+from ris_kpi.common import s3, upc_alias
 from ris_kpi.common.io import local_file
 
 log = logging.getLogger(__name__)
@@ -134,7 +134,7 @@ def given_date(location):
     keys = {p.split("=", 1)[0]: p.split("=", 1)[1] for p in _parts(location) if "=" in p}
     if not all(k in keys for k in ("Zone", "Phase", "Cycle", "UPC")):
         return None
-    upc = keys["UPC"].replace("_", "/")
+    upc = upc_alias.upc_for_path(location) or keys["UPC"].replace("_", "/")
     return given.get((keys["Zone"], _id(keys["Phase"]), _id(keys["Cycle"]), upc.upper()))
 
 

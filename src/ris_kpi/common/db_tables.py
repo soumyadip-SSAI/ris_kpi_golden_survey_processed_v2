@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ris_kpi.common import s3
+from ris_kpi.common import s3, upc_alias
 from ris_kpi.common.io import find_table_file, local_file, read_text_csv, suffix_of
 
 log = logging.getLogger(__name__)
@@ -107,5 +107,8 @@ def load_db_tables(db_dir, tables):
         written = f" (last written {meta['LastModified']:%Y-%m-%d %H:%M %Z})" if meta else ""
         log.info("Loaded %-22s %8s rows from %s%s%s", table, f"{len(df):,}", location, written,
                  " - in memory" if cached else "")
-        out[table] = df.copy()
+        df = df.copy()
+        if table == "master_upc_project":
+            df = upc_alias.apply_to_master(df)     # aliases with master_upc (common/upc_alias.py)
+        out[table] = df
     return out

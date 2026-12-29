@@ -103,6 +103,8 @@ SILVER_STATUS_ROOT = INTERMEDIATE_ROOT = KPI_OUTPUT_ROOT = GOLD_OUTPUT_DIR
 # Command line overrides (cli.py): --upc-list FILE, --zone/--phase/--cycle/--upc (one survey, all four given).
 CONSIDER_UPC_LIST = env_bool("CONSIDER_UPC_LIST", True)
 UPC_LIST_FILE = ROOT_DIR / (os.getenv("UPC_LIST_FILE") or "upc_to_run.csv").strip()   # an absolute path stays as is
+# UPC_ALIAS_FILE: surveys whose silver folder / WFM survey use another UPC name (common/upc_alias.py; no file = none)
+UPC_ALIAS_FILE = ROOT_DIR / (os.getenv("UPC_ALIAS_FILE") or "upc_aliases.csv").strip()
 # ris_view_data and ris_trends_data rows with an empty DB id, one setting per id (common/id_rules.py; set in .env):
 # True = kept with the id empty (pushed as NULL), False = dropped; logged either way.
 #   KEEP_ROWS_WITHOUT_UPC_ID            upc_id (master_upc_project). Also the UPC filter: False = UPCs not in

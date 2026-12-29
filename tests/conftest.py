@@ -33,6 +33,10 @@ def every_silver_folder(monkeypatch):
     monkeypatch.setattr(config, "DETECTED_ON_FILL_FILE", config.ROOT_DIR / "no_detected_on_fill_in_tests.csv")
     # nor on the repository's upc_length_fill.csv (test_upc_length_fill.py sets it)
     monkeypatch.setattr(config, "UPC_LENGTH_FILL_FILE", config.ROOT_DIR / "no_upc_length_fill_in_tests.csv")
+    # nor on the repository's upc_aliases.csv: no UPC alias unless a test sets one (test_upc_alias.py)
+    from ris_kpi.common import upc_alias
+    monkeypatch.setattr(config, "UPC_ALIAS_FILE", config.ROOT_DIR / "no_upc_aliases_in_tests.csv")
+    monkeypatch.setattr(upc_alias, "_seen_names", {})
     # and every test reads the DB tables afresh (common/db_tables.py keeps them in memory per file version)
     from ris_kpi.common import db_tables
     db_tables.clear_cache()

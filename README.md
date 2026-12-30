@@ -203,29 +203,65 @@ N/02004/15001/AP,1,2,D
 
 ## Running on the EC2 instance (SSM console)
 
-Needs Python 3.9 or newer.
+Needs Python 3.9 or newer. First time only (the main EC2 already has it in `~/ris_kpi_golden_survey_processed_v2`):
 
 ```bash
 sudo su
 cd ~
-git clone <repo-url> ris_kpi_golden_survey_processed   # first time only
-cd ~/ris_kpi_golden_survey_processed
-git pull
-python3 -m venv .venv                           # first time only
+git clone <repo-url> ris_kpi_golden_survey_processed_v2
+cd ~/ris_kpi_golden_survey_processed_v2
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -e .
-nano upc_to_run.csv                             # the surveys of this run
-nohup ris-kpi run > run.out 2>&1 &              # every listed survey, one after the other
-tail -f run.out                                 # follow it; Ctrl+C stops watching, not the run
+# .env: DB keys filled on the server only (never committed)
 ```
 
-The run ends with a summary (`OK` / `FAILED` per survey); exit code 1 means a survey failed. Then the push, for the
-same list (see `db_push/README.md`):
+### Every batch
+
+Edit files **locally**, never on the EC2: `upc_to_run.csv` (and `detected_on_fill.csv` etc. when a check asks for
+it), then `git add` / `git commit` / `git push`. On the EC2:
 
 ```bash
-python db_push/push_to_db.py                    # dry run: check the INSERT / UPDATE counts
-python db_push/push_to_db.py --dry-run false    # write to the DB
+cd ~/ris_kpi_golden_survey_processed_v2
+git pull && source .venv/bin/activate
+cat upc_to_run.csv                                   # the surveys you pushed
+
+# 1. pre-checks (read-only): every survey READY / OK
+python tools/check_pre_ris.py                        # silver tables, detected_on, survey_id, lane length
+python tools/check_detected_on.py                    # empty / several detected_on per silver table
+
+# 2. run (keeps going if the session drops; Ctrl+C only stops tail)
+setsid nohup ris-kpi run --upc-list upc_to_run.csv > ~/ris_run_<date>.log 2>&1 < /dev/null &
+tail -f ~/ris_run_<date>.log                         # summary at the end: OK for every survey
+grep -cE "ERROR|Traceback" ~/ris_run_<date>.log      # 0
+
+# 3. checks after the run (read-only)
+python tools/gold_check.py                           # last line: "<n> OK of <n>"
+python tools/prod_ris_check.py                       # what prod already has: insert or update
+
+# 4. push (see db_push/README.md)
+python db_push/push_to_db.py --upc-list upc_to_run.csv                    # dry run: check INSERT / UPDATE counts
+python db_push/push_to_db.py --upc-list upc_to_run.csv --dry-run false    # write to the DB
+python db_push/push_to_db.py --upc-list upc_to_run.csv                    # verify: INSERT 0, UPDATE 0
+
+# 5. refresh the DB export the next runs read (Latest/)
+cd ~/dhms-db-export-dic-prod && venv/bin/python main.py
 ```
+
+What a NOT READY pre-check line means:
+
+| Status | Action |
+|---|---|
+| `NO SILVER FOLDER` | silver not there yet: wait, run the pre-check again |
+| `silver missing <table>` | that table has not landed: wait (pothole is never listed: a survey without it is READY, Pothole 0) |
+| `NO survey_id (...)` | WFM row not 'Survey Final Approved' for this phase / cycle: leave the survey out |
+| `lane_length_km empty` / `NOT in master_upc_project` | master_upc_project needs the value (or `upc_length_fill.csv`); never guess it |
+| `no detected_on` / `EMPTY ROWS` / `NO DATE` | add the date to `detected_on_fill.csv` |
+| `<n> detected_on dates` / `SEVERAL DATES` | stop and check the silver |
+
+`pre_ris_ready.csv` / `pre_ris_not_ready.csv` (written by the pre-check) are reports, **not run lists**: always run
+`upc_to_run.csv`. Ask before pushing a survey that prod already has with cracking rows or another date, or that has 0
+defects of every type.
 
 ### Run logs
 

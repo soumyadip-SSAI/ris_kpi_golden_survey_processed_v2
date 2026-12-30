@@ -30,3 +30,7 @@ logs/
 # Local files: not committed
 data/
 linux_output.txt
+
+# Pre-check reports (tools/check_pre_ris.py): not run lists
+pre_ris_ready.csv
+pre_ris_not_ready.csv

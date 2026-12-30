@@ -165,10 +165,13 @@ DETECTED_ON_FILL_FILE = ROOT_DIR / (os.getenv("DETECTED_ON_FILL_FILE") or "detec
 UPC_LENGTH_FILL_FILE = ROOT_DIR / (os.getenv("UPC_LENGTH_FILL_FILE") or "upc_length_fill.csv").strip()
 SURVEY_DATE_TABLES = [*ROUGHNESS_TABLES.values(), *RUTTING_TABLES.values(), *CRACKING_TABLES.values(), POTHOLE_TABLE,
                       RAVELLING_TABLE]
-# Surveys allowed to have no master_pothole file (columns upc, phase, cycle, zone; every cell filled; relative to the
-# repository root or absolute; a missing / header-only file = none). For a listed survey without the file,
-# master_pothole is read as no rows and its ris_view_data Pothole rows get total_defects_ca / affected_length_ca_m /
-# _km = 0 (RisView.ZERO_WHEN_NO_SILVER_ROWS). Any other survey without the file still stops with an error.
+# POTHOLE_OPTIONAL True (default): ANY survey of the run may have no master_pothole file (a survey without potholes is
+#   valid). It is read as no rows and the survey's ris_view_data Pothole rows get total_defects_ca /
+#   affected_length_ca_m / _km = 0 (RisView.ZERO_WHEN_NO_SILVER_ROWS); NO_POTHOLE_FILE is not read.
+# POTHOLE_OPTIONAL False: only the surveys listed in NO_POTHOLE_FILE may lack the file (columns upc, phase, cycle, zone;
+#   every cell filled; relative to the repository root or absolute; a missing / header-only file = none); any other
+#   survey without it stops with an error.
+POTHOLE_OPTIONAL = env_bool("POTHOLE_OPTIONAL", True)
 NO_POTHOLE_FILE = ROOT_DIR / (os.getenv("NO_POTHOLE_FILE") or "no_pothole_surveys.csv").strip()
 # Surveys allowed to have no cracking files (master_cracking_as_per_ca / master_cracking_10m; same columns / rules as
 # NO_POTHOLE_FILE): read as no rows, their ris_view_data Cracking rows get 0 and intermediate_10m_data has no cracking
@@ -266,10 +269,11 @@ class RisView:
 
     # --- ris_view_data ---
     # Rows with an empty DB id: KEEP_ROWS_WITHOUT_<ID> (.env, common/id_rules.py)
-    # Defect types of a survey listed in NO_POTHOLE_FILE (Pothole) / NO_CRACKING_FILE (Cracking) that has no silver
-    # rows: their rows are still written (one per pavement group of the survey's other point defect — Cracking for
-    # Pothole, Pothole for Cracking — else Asphalt; open and close) with total_defects_ca / affected_length_ca_m /
-    # _km = 0. Total sums the other defect types (ris_view/view_table.py).
+    # Defect types without silver rows in a survey that may lack them (Pothole: any survey when POTHOLE_OPTIONAL, else
+    # listed in NO_POTHOLE_FILE; Cracking: listed in NO_CRACKING_FILE): their rows are still written (one per pavement
+    # group of the survey's other point defect — Cracking for Pothole, Pothole for Cracking — else Asphalt; open and
+    # close) with total_defects_ca / affected_length_ca_m / _km = 0. Total sums the other defect types
+    # (ris_view/view_table.py).
     ZERO_WHEN_NO_SILVER_ROWS = ["Pothole", "Cracking"]
 
     # --- Output (file names without .csv) ---

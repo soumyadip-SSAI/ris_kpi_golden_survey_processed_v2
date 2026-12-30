@@ -63,8 +63,8 @@ def run(mode=UPDATE, surveys=None, run_time=None):
                                        cfg.FILTER_BY_PROJECT_MASTER)["intermediate_10m_data"]
 
     # --- 3. Counts (silver status) + affected lengths (intermediate_10m_data) per defect / pavement / status ---
-    # A survey listed in config.NO_POTHOLE_FILE / NO_CRACKING_FILE without pothole / cracking rows: those rows are
-    # written with 0
+    # A survey without pothole / cracking rows that may lack them (pothole: any survey when config.POTHOLE_OPTIONAL,
+    # else NO_POTHOLE_FILE; cracking: NO_CRACKING_FILE): those rows are written with 0
     lists = {"Pothole": no_pothole_scopes(), "Cracking": no_cracking_scopes()}
     scopes = run_scopes()
     zero = [d for d in cfg.ZERO_WHEN_NO_SILVER_ROWS

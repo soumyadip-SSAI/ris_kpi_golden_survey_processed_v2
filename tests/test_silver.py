@@ -12,6 +12,13 @@ CSV_A = "id,upc,phase,cycle,detected_on,pavement_type,extra\n1,N/1,2.0,1,2026-04
 CSV_B = "id,upc,phase,cycle,detected_on,pavement_type\n1,N_2,1,1,2024-11-10,Ashpalt\n"
 
 
+@pytest.fixture(autouse=True)
+def pothole_required(monkeypatch):
+    """These tests use master_pothole as an ordinary required table (a survey without the file is an error), so the
+    POTHOLE_OPTIONAL default (any survey may lack it, tests/test_no_pothole.py) is switched off here."""
+    monkeypatch.setattr(config, "POTHOLE_OPTIONAL", False)
+
+
 def test_load_silver_stacks_every_upc_folder(tmp_path):
     a = tmp_path / "Zone=B/Phase=2/Cycle=1/UPC=N_1/dlm_kpi_new"
     b = tmp_path / "Zone=B/Phase=1/Cycle=1/UPC=N_2"

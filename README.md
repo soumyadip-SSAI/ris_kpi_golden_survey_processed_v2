@@ -150,22 +150,21 @@ Tables used:
 - **Text values:** every column is read as text.
 - **Key columns:** upc is converted to the `/` form, phase and cycle to `2` (not `2.0`), and `detected_on` to yyyy-mm-dd. `Cement concrete` becomes `Cement Concrete`.
 - **Missing files:** a survey with no file for a table is an error (except `master_ravelling`, see above, and
-  `master_pothole` for the surveys in `no_pothole_surveys.csv`, below).
+  `master_pothole`, below).
 
-### Surveys without `master_pothole` (`no_pothole_surveys.csv`)
+### Surveys without `master_pothole` (`POTHOLE_OPTIONAL`, default on)
 
-```
-upc,phase,cycle,zone
-N/05048/02002/UP,1,1,E
-N/08035/01001/UP,1,1,E
-```
+A survey may have no potholes, so **any survey in `upc_to_run.csv` may have no `master_pothole` file**; nothing has to
+be listed anywhere.
 
-- **Listed survey, no `master_pothole` file:** read as no rows (warning in the log). Its `ris_view_data` still has
-  Pothole rows — one per pavement group of the survey's Cracking rows, open and close — with `total_defects_ca`,
-  `affected_length_ca_m` and `affected_length_ca_km` = 0. `Total` sums the other defect types.
-- **Any other survey without the file:** still stops with an error, so a Silver gap is never written as 0 by mistake.
-- **Listed survey that has the file:** read normally.
-- Same columns as `upc_to_run.csv`, every cell filled. Another file: `NO_POTHOLE_FILE` in `.env`.
+- **No `master_pothole` file:** read as no rows (warning in the log). Its `ris_view_data` still has Pothole rows — one
+  per pavement group of the survey's Cracking rows (Asphalt when cracking is off), open and close — with
+  `total_defects_ca`, `affected_length_ca_m` and `affected_length_ca_km` = 0. `Total` sums the other defect types.
+- **Survey that has the file:** read normally.
+- **Every other table is still required:** a survey without e.g. roughness or rutting stops with an error.
+- **Old rule (`POTHOLE_OPTIONAL=false` in `.env`):** only the surveys listed in `no_pothole_surveys.csv` (same columns
+  as `upc_to_run.csv`, every cell filled; another file: `NO_POTHOLE_FILE`) may lack the file; any other survey without
+  it stops with an error. With the default, `no_pothole_surveys.csv` is not read.
 
 ### Surveys without cracking files (`no_cracking_surveys.csv`)
 
@@ -179,7 +178,7 @@ N/09011/01001/RJ,2,1,B
   one per pavement group of the survey's Pothole rows (Asphalt when it has none), open and close, with
   `total_defects_ca`, `affected_length_ca_m` and `affected_length_ca_km` = 0.
 - **Any other survey without the files:** still stops with an error. Same columns and rules as
-  `no_pothole_surveys.csv`. Another file: `NO_CRACKING_FILE` in `.env`.
+  `upc_to_run.csv`, every cell filled. Another file: `NO_CRACKING_FILE` in `.env`.
 
 ### Surveys with an empty `pavement_type` (`empty_pavement_surveys.csv`)
 
@@ -195,7 +194,7 @@ N/02004/15001/AP,1,2,D
 - **Listed survey:** its rows with an empty `pavement_type` are kept (warning in the log) and its `ris_trends_data`
   rows are built as usual, with `pavement_type` empty (NULL in the DB). The push matches NULL to NULL.
 - **Any other survey:** rows with an empty `pavement_type` are still dropped.
-- Same columns and rules as `no_pothole_surveys.csv`. Another file: `EMPTY_PAVEMENT_FILE` in `.env`.
+- Same columns as `upc_to_run.csv`, every cell filled. Another file: `EMPTY_PAVEMENT_FILE` in `.env`.
 
 **Permissions.** AWS access comes from boto3's usual chain: the EC2 instance role, or `aws configure` locally. No credentials are stored in the repo. The role needs:
 - **`DHMS/NSV/Silver/`:** `s3:GetObject` and **`s3:ListBucket`**, to find the survey's files.

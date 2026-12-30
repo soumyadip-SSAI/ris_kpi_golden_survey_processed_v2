@@ -18,8 +18,9 @@ Total; cracking lengths are read only when intermediate_10m_data has cracking_fi
 Pavement group: Cracking / Pothole split into 'Cement Concrete' and 'Asphalt' (any other pavement_type, e.g. Hybrid or
 empty -> 'Asphalt'); other defect types and Total: empty. Every grain gets an open and a close row (0 when missing).
 
-zero_defects (RisView.ZERO_WHEN_NO_SILVER_ROWS, only for a survey listed in config.NO_POTHOLE_FILE (Pothole) /
-NO_CRACKING_FILE (Cracking) whose silver has no rows of that defect type): its rows are still written, one per pavement
+zero_defects (RisView.ZERO_WHEN_NO_SILVER_ROWS, for a survey whose silver has no rows of that defect type and that
+may lack them: Pothole any survey when config.POTHOLE_OPTIONAL, else listed in config.NO_POTHOLE_FILE; Cracking listed
+in config.NO_CRACKING_FILE): its rows are still written, one per pavement
 group of the survey's other point defect (Cracking for Pothole, Pothole for Cracking; Asphalt when that has no rows
 either), open and close, with total_defects_ca / affected_length_ca_m / affected_length_ca_km = 0. Total sums the
 other defect types.
@@ -140,8 +141,9 @@ def build_view(count_tables, intermediate_10m, upc_lengths, zero_defects=()):
     zero_defects = list(zero_defects)
     if zero_defects:
         grains = pd.concat([grains] + [no_row_grains(grains, d) for d in zero_defects], ignore_index=True)
-        log.warning("%s: no silver rows in the survey (listed in no_pothole / no_cracking_surveys.csv) — rows written with "
-                    "total_defects_ca / affected_length_ca_m / affected_length_ca_km = 0", ", ".join(zero_defects))
+        log.warning("%s: no silver rows in the survey (pothole: POTHOLE_OPTIONAL / no_pothole_surveys.csv; cracking: "
+                    "no_cracking_surveys.csv) — rows written with total_defects_ca / affected_length_ca_m / "
+                    "affected_length_ca_km = 0", ", ".join(zero_defects))
 
     # defect rows: every grain x open / close, counts and lengths (0 when missing)
     rows = (_with_statuses(grains)

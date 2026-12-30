@@ -1,6 +1,7 @@
-"""Surveys listed in no_pothole_surveys.csv may have no master_pothole file: read as no rows, and their Pothole rows in
-ris_view_data are written with total_defects_ca / affected_length_ca_m / _km = 0. Any other survey without the file
-still stops with an error."""
+"""Surveys without a master_pothole file: read as no rows, and their Pothole rows in ris_view_data are written with
+total_defects_ca / affected_length_ca_m / _km = 0.
+POTHOLE_OPTIONAL True (default): any survey of the run may lack the file (no list needed).
+POTHOLE_OPTIONAL False (old rule): only the surveys listed in no_pothole_surveys.csv; any other survey stops."""
 import pandas as pd
 import pytest
 
@@ -31,6 +32,8 @@ def tables(pothole):
 
 
 def no_pothole_file(tmp_path, monkeypatch, text="upc,phase,cycle,zone\nN_05048_02002_UP,1,1,E\n"):
+    """Old rule: POTHOLE_OPTIONAL off and this list file."""
+    monkeypatch.setattr(config, "POTHOLE_OPTIONAL", False)
     path = tmp_path / "no_pothole_surveys.csv"
     path.write_text(text)
     monkeypatch.setattr(config, "NO_POTHOLE_FILE", path)
@@ -113,3 +116,33 @@ def test_repository_list():
     assert {"N/05048/02002/UP", "N/08035/01001/UP"} <= {s["UPC"] for s in scopes}
     assert all(all(s.values()) for s in scopes)
     assert config.RisView.ZERO_WHEN_NO_SILVER_ROWS == ["Pothole", "Cracking"]
+
+
+# --- POTHOLE_OPTIONAL (default): no list needed ---
+
+def test_pothole_optional_is_the_default():
+    assert config.POTHOLE_OPTIONAL is True
+
+
+def test_any_survey_without_pothole_file_reads_no_rows(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "POTHOLE_OPTIONAL", True)
+    monkeypatch.setattr(config, "NO_POTHOLE_FILE", tmp_path / "missing.csv")      # nothing listed
+    monkeypatch.setattr(config, "SILVER_SCOPE", [OTHER])
+    out = load_silver(tmp_path / "silver", config.POTHOLE_TABLE)
+    assert out.empty and {"id", "upc", "breach_flag", "pavement_type"} <= set(out.columns)
+    assert no_pothole_scopes() == [OTHER]                  # the view step writes its Pothole rows with 0
+
+
+def test_optional_mixed_run_reads_the_surveys_that_have_the_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "POTHOLE_OPTIONAL", True)
+    monkeypatch.setattr(config, "SILVER_SCOPE", [LISTED, OTHER])
+    silver_table(tmp_path / "silver", LISTED, config.POTHOLE_TABLE)          # OTHER has no pothole file
+    out = load_silver(tmp_path / "silver", config.POTHOLE_TABLE)
+    assert out["upc"].tolist() == ["N/05048/02002/UP"]
+
+
+def test_optional_still_needs_the_other_tables(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "POTHOLE_OPTIONAL", True)
+    monkeypatch.setattr(config, "SILVER_SCOPE", [OTHER])
+    with pytest.raises(FileNotFoundError):
+        load_silver(tmp_path / "silver", config.ROUGHNESS_TABLES["parent"])

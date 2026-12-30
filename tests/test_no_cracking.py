@@ -58,7 +58,9 @@ def test_unlisted_survey_without_cracking_files_still_fails(tmp_path, monkeypatc
 
 
 def test_no_cracking_list_does_not_allow_a_missing_pothole(tmp_path, monkeypatch):
+    """Old pothole rule (POTHOLE_OPTIONAL off): the cracking list does not let pothole be missing."""
     no_cracking_file(tmp_path, monkeypatch)
+    monkeypatch.setattr(config, "POTHOLE_OPTIONAL", False)
     monkeypatch.setattr(config, "NO_POTHOLE_FILE", tmp_path / "missing.csv")
     monkeypatch.setattr(config, "SILVER_SCOPE", [LISTED])
     with pytest.raises(FileNotFoundError):
